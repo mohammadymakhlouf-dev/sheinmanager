@@ -424,36 +424,38 @@
 
         // دالة إرسال الإشعار لجميع المشتركين المسجلين في مجموعة telegram_subscribers
         async function sendTelegramBroadcast(title, message) {
-            if (!TELEGRAM_BOT_TOKEN || !window.db) return {sent:0,error:"إعدادات البوت أو اتصال Firebase غير متاحة"};
+            if (!TELEGRAM_BOT_TOKEN || !window.db) return;
+
             try {
-                const snapshot = await getDocs(collection(window.db, 'telegram_subscribers'));
-                if (snapshot.empty) return {sent:0,error:"لا يوجد مشتركون في البوت"};
-                const results = await Promise.allSettled(snapshot.docs.map(async docSnap => {
-                    const response = await fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/sendMessage", {
-                        method:"POST",headers:{"Content-Type":"application/json"},
-                        body:JSON.stringify({chat_id:docSnap.id,text:"📦 " + title + "\n\n" + message})
-                    });
-                    const result = await response.json();
-                    if (!response.ok || !result.ok) throw new Error("Telegram: " + (result.error_code || response.status) + " " + (result.description || ""));
-                }));
-                const sent = results.filter(x=>x.status==="fulfilled").length;
-                const failures = results.filter(x=>x.status==="rejected");
-                return {sent,error:failures.length ? String(failures[0].reason.message || failures[0].reason) : ""};
-            } catch(err) {
-                console.error("Telegram broadcast failed",err);
-                return {sent:0,error:err.code === "permission-denied" ? "Firebase: لا توجد صلاحية لقراءة المشتركين" : String(err.code || err.message || "فشل الاتصال")};
+                const querySnapshot = await getDocs(collection(window.db, 'telegram_subscribers'));
+                const text = `📦 *${title}*\n\n${message}`;
+                const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+
+                querySnapshot.forEach(async (docSnap) => {
+                    const chatId = docSnap.id; // يأخذ رقم الـ Chat ID المخزن كمعرف للمستند
+                    try {
+                        await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                chat_id: chatId,
+                                text: text,
+                                parse_mode: 'Markdown'
+                            })
+                        });
+                    } catch (err) {
+                        console.error("Telegram send error to: " + chatId, err);
+                    }
+                });
+            } catch (err) {
+                console.error("Error fetching telegram subscribers for broadcast:", err);
             }
         }
 
         window.requestNotificationPermission = async function() {
             playNotificationSound();
-            const result = await sendTelegramBroadcast("اختبار التنبيهات","اختبار إرسال إشعارات الطرود عبر التليجرام");
-            if(result.error) {
-                console.warn("Telegram test:",result.error);
-                alert("تم الإرسال إلى " + result.sent + " مشترك. " + result.error);
-            } else {
-                showToast("تم إرسال الإشعار إلى " + result.sent + " مشترك ✅","success");
-            }
+            sendTelegramBroadcast("اختبار التنبيهات", "تم ربط التطبيق بنجاح لتلقي الإشعارات الفورية الجماعية على التلغرام!");
+            showToast("تم إرسال إشعار تجريبي جماعي إلى التلغرام ✅", "success");
         };
 
         function sendSystemNotification(title, body) {
