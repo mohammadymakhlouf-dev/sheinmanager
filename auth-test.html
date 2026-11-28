@@ -1,0 +1,22 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>وسيط شي إن | اختبار المصادقة</title><style>body{font:16px system-ui;background:#f0f5f8;color:#173344;margin:0}main{max-width:580px;margin:40px auto;padding:24px;background:white;border-radius:20px;box-shadow:0 8px 40px #1232}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;border:1px solid #ccd8df;border-radius:10px;font:inherit}button{background:#087b83;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf5f6;padding:15px;border-radius:10px}small{color:#52636e}</style><main><h1>وسيط شي إن</h1><p>صفحة اختبار مستقلة — حساب دائم ومزامنة للقراءة فقط</p><form id="login"><label>اسم المستخدم (البريد الإلكتروني)<input id="email" type="email" autocomplete="username" required></label><label>كلمة المرور<input id="password" type="password" autocomplete="current-password" required></label><button id="submit">تسجيل الدخول</button></form><section id="session" hidden><p id="identity"></p><button id="copy">نسخ UID</button><button id="logout">تسجيل الخروج</button></section><pre id="status" role="status">جارٍ تهيئة الاتصال...</pre><small>لا تعدّل هذه الصفحة الطرود أو المصاريف أو المشتركين ولا ترسل رسائل تليجرام.</small></main><script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import {getAuth,setPersistence,browserLocalPersistence,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import {getFirestore,doc,getDocFromServer,collection,onSnapshot,getDocsFromServer} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+const firebaseConfig = {
+            apiKey: "AIzaSyAJdzCaQkxUD0lAWp0G6xRHsMPJL4RFkpQ",
+            authDomain: "shein-86c9f.firebaseapp.com",
+            projectId: "shein-86c9f",
+            storageBucket: "shein-86c9f.firebasestorage.app",
+            messagingSenderId: "292671039190",
+            appId: "1:292671039190:web:5f22b7fdf7bbf0f6d18b77",
+            measurementId: "G-JBL21T1DZ0"
+        };
+const app=initializeApp(firebaseConfig,"shein-auth-test"),auth=getAuth(app),db=getFirestore(app);
+const el=id=>document.getElementById(id);let stops=[],generation=0,states={};
+function render(){el("status").textContent=Object.entries(states).map(([k,v])=>k+": "+v).join("\n")}
+function put(k,v){states[k]=v;render()}
+try{await setPersistence(auth,browserLocalPersistence)}catch(e){put("حفظ الجلسة",e.code||e.message)}
+onAuthStateChanged(auth,async user=>{const g=++generation;stops.forEach(f=>f());stops=[];states={};el("login").hidden=!!user;el("session").hidden=!user;if(!user){put("الحساب","سجل الدخول بحساب Firebase دائم");return}el("identity").textContent=user.email+" | UID: "+user.uid;put("المصادقة","ناجحة");try{const approved=await getDocFromServer(doc(db,"shein_devices",user.uid));if(g!==generation)return;put("الاعتماد",approved.exists()?"معتمد":"غير معتمد — أضف UID إلى shein_devices");if(!approved.exists())return;for(const [key,name] of [["الطرود","shein_packages"],["المصاريف","shein_expenses"]]){stops.push(onSnapshot(collection(db,name),{includeMetadataChanges:true},snap=>{if(g===generation)put(key,snap.size+" سجل — "+(snap.metadata.fromCache?"ذاكرة مؤقتة":"متصل بالسحابة"))},err=>{if(g===generation)put(key,err.code)}))}try{const snap=await getDocsFromServer(collection(db,"telegram_subscribers"));if(g===generation)put("مشتركو التليجرام",snap.size+" مشترك — صلاحية القراءة تعمل")}catch(e){if(g===generation)put("مشتركو التليجرام",e.code)}}catch(e){if(g===generation)put("الاعتماد",e.code||e.message)}});
+el("login").onsubmit=async e=>{e.preventDefault();el("submit").disabled=true;try{await signInWithEmailAndPassword(auth,el("email").value.trim(),el("password").value);el("password").value=""}catch(e){put("خطأ الدخول",e.code||e.message)}finally{el("submit").disabled=false}};
+el("logout").onclick=()=>signOut(auth).catch(e=>put("خطأ",e.code));el("copy").onclick=()=>navigator.clipboard.writeText(auth.currentUser.uid).then(()=>put("UID","تم النسخ")).catch(()=>put("UID",auth.currentUser.uid));
+</script></html>
